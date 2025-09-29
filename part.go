@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io"
+	"maps"
 	"math/rand"
 	"mime/quotedprintable"
 	"net/textproto"
@@ -54,6 +55,7 @@ type Part struct {
 
 	Errors        []*Error  // Errors encountered while parsing this part.
 	Content       []byte    // Content after decoding, UTF-8 conversion if applicable.
+	ContentRaw    []byte    // Raw content before decoding. Use with care as this is user input.
 	ContentReader io.Reader // Reader interface for pulling the content for encoding.
 	Epilogue      []byte    // Epilogue contains data following the closing boundary marker.
 
@@ -424,18 +426,28 @@ func (p *Part) Clone(parent *Part) *Part {
 
 	newPart := &Part{
 		PartID:                  p.PartID,
-		Header:                  p.Header,
+		Header:                  maps.Clone(p.Header), // changed to clone
 		Parent:                  parent,
 		Boundary:                p.Boundary,
 		ContentID:               p.ContentID,
 		ContentType:             p.ContentType,
+		ContentReader:           p.ContentReader,
 		Disposition:             p.Disposition,
 		FileName:                p.FileName,
 		Charset:                 p.Charset,
 		ContentTransferEncoding: p.ContentTransferEncoding,
 		Errors:                  p.Errors,
 		Content:                 p.Content,
+		ContentRaw:              p.ContentRaw, // added by us
 		Epilogue:                p.Epilogue,
+
+		// these were missing
+		parser:            p.parser,
+		encoder:           p.encoder,
+		randSource:        p.randSource,
+		FileModDate:       p.FileModDate,
+		OrigCharset:       p.OrigCharset,
+		ContentTypeParams: maps.Clone(p.ContentTypeParams),
 	}
 	newPart.FirstChild = p.FirstChild.Clone(newPart)
 	newPart.NextSibling = p.NextSibling.Clone(parent)
@@ -534,8 +546,20 @@ func parseParts(parent *Part, reader *bufio.Reader, partsLeft *int) error {
 			p.PartID = parent.PartID + "." + strconv.Itoa(indexPartID)
 		}
 
+		// Copy the raw content into this Part and setup a buffered reader.
+		rawB := &bytes.Buffer{}
+		if _, err := io.Copy(rawB, br); err != nil {
+			if p.parser.skipMalformedParts {
+				parent.addErrorf(err.Error(), "copy boundary: %s", err.Error())
+				continue
+			}
+
+			return err
+		}
+		p.ContentRaw = rawB.Bytes()
+		bbr := bufio.NewReader(rawB)
+
 		// Look for part header.
-		bbr := bufio.NewReader(br)
 		if err = p.setupHeaders(bbr, ""); err != nil {
 			if p.parser.skipMalformedParts {
 				parent.addErrorf(ErrorMalformedChildPart, "read header: %s", err.Error())
