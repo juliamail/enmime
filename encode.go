@@ -41,6 +41,11 @@ var crnl = []byte{'\r', '\n'}
 
 // Encode writes this Part and all its children to the specified writer in MIME format.
 func (p *Part) Encode(writer io.Writer) error {
+	if len(p.Verbatim) > 0 {
+		// this part is written as it is, so none of the rebuilding below runs
+		_, err := writer.Write(p.Verbatim)
+		return err
+	}
 	if p.Header == nil {
 		p.Header = make(textproto.MIMEHeader)
 	}

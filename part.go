@@ -59,6 +59,13 @@ type Part struct {
 	ContentReader io.Reader // Reader interface for pulling the content for encoding.
 	Epilogue      []byte    // Epilogue contains data following the closing boundary marker.
 
+	// Verbatim makes Encode write these bytes in place of the part, its headers
+	// and children included, instead of rebuilding it from Header and Content.
+	// A detached signature covers the exact bytes a part arrived as, which the
+	// sorting, canonicalization and folding of encodeHeader would destroy.
+	// Encode ignores it while it is empty.
+	Verbatim []byte
+
 	parser *Parser // Provides access to parsing options.
 
 	randSource rand.Source // optional rand for uuid boundary generation
@@ -439,6 +446,7 @@ func (p *Part) Clone(parent *Part) *Part {
 		Errors:                  p.Errors,
 		Content:                 p.Content,
 		ContentRaw:              p.ContentRaw, // added by us
+		Verbatim:                p.Verbatim,   // added by us
 		Epilogue:                p.Epilogue,
 
 		// these were missing

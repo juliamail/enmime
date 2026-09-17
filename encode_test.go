@@ -744,6 +744,40 @@ func TestEncodePartWithContentTransferEncodingMethod(t *testing.T) {
 	assert.Contains(t, b.String(), "Version: 1")
 }
 
+// TestEncodeVerbatim verifies a part carrying Verbatim is written as it is,
+// with its headers, content and children left out of the output.
+func TestEncodeVerbatim(t *testing.T) {
+	want := "Content-Type: text/plain\r\nContent-Transfer-Encoding: 7bit\r\n\r\nsigned\r\n"
+
+	p := enmime.NewPart("multipart/mixed")
+	p.Header.Set("Subject", "rebuilt")
+	p.Content = []byte("rebuilt")
+	p.AddChild(enmime.NewPart("text/plain"))
+	p.Verbatim = []byte(want)
+
+	b := &bytes.Buffer{}
+	if err := p.Encode(b); err != nil {
+		t.Fatal(err)
+	}
+
+	assert.Equal(t, want, b.String())
+}
+
+// TestEncodeVerbatimEmpty verifies an empty Verbatim leaves encoding alone.
+func TestEncodeVerbatimEmpty(t *testing.T) {
+	p := enmime.NewPart("text/plain")
+	p.Content = []byte("rebuilt")
+	p.Verbatim = []byte{}
+
+	b := &bytes.Buffer{}
+	if err := p.Encode(b); err != nil {
+		t.Fatal(err)
+	}
+
+	assert.Contains(t, b.String(), "Content-Type: text/plain")
+	assert.Contains(t, b.String(), "rebuilt")
+}
+
 // TestRawContentUTF8Headers verifies plain-text headers are unmodified with the rawContent parser option.
 func TestRawContentUTF8Headers(t *testing.T) {
 	r := test.OpenTestData("encode", "utf8-to.raw.golden")
